@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import torch
 
 @dataclass
 class ModelConfig:
@@ -23,3 +24,5 @@ class TrainingConfig:
     early_stopping_patience: int = 7
     checkpoint_dir: str = 'checkpoints'
     save_best_only: bool = True
+
+device = 'cuda' if torch.cuda.is_available() else 'cpu'
