@@ -14,7 +14,7 @@ class LSTMEncoder(nn.Module):
     def forward(self, features, lengths):
         batch_size = features.size(0)
         projected = self.input_projection(features)
-        packed = pack_padded_sequence(projected, lengths.to(device), batch_first=True, enforce_sorted=False)
+        packed = pack_padded_sequence(projected, lengths.cpu(), batch_first=True, enforce_sorted=False)
         packed_output, (h_n, c_n) = self.lstm(packed)
         all_hidden, _ = pad_packed_sequence(packed_output, batch_first=True)
         final_hidden = h_n[-1]

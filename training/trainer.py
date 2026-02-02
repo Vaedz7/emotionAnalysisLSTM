@@ -80,8 +80,8 @@ class Trainer:
                 
                 conditions = ['depression', 'anxiety', 'anhedonia', 'emotional_blunting']
                 for i, condition in enumerate(conditions):
-                    all_predictions[condition].extend(predictions[condition].squeeze(-1).detach().cpu().numpy())
-                    all_targets[condition].extend(labels[:, i].detach().cpu().numpy())
+                    all_predictions[condition].extend(predictions[condition].squeeze(-1).cpu().numpy())
+                    all_targets[condition].extend(labels[:, i].cpu().numpy())
         
         for condition in all_predictions:
             all_predictions[condition] = np.array(all_predictions[condition])
