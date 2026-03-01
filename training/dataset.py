@@ -6,18 +6,28 @@ from data.schemas import SyntheticIndividual
 from data.features import FeatureExtractor, FeatureNormalizer
 
 class MentalHealthDataset(Dataset):
-    def __init__(self, individuals, feature_extractor, normalizer, max_sessions):
+    def __init__(self, individuals, feature_extractor, normalizer, max_sessions, include_demographics=False):
         self.individuals = individuals
         self.extractor = feature_extractor
         self.normalizer = normalizer
         self.max_sessions = max_sessions
+        self.include_demographics = include_demographics
     
     def __len__(self):
         return len(self.individuals)
     
     def __getitem__(self, id):
         individual = self.individuals[id]
-        features, time_deltas = self.extractor.extract_features_for_individual(individual.sessions)
+        
+        if self.include_demographics and individual.demographics is not None:
+            features, time_deltas = self.extractor.extract_features_for_individual_with_demographics(
+                individual.sessions, individual.demographics
+            )
+        else:
+            features, time_deltas = self.extractor.extract_features_for_individual(
+                individual.sessions
+            )
+
         features = self.normalizer.transform(features)
         final_labels = individual.labels[-1].to_array()
         trajectory_type = individual.trajectory_type.value
@@ -68,10 +78,15 @@ def collate(batch):
     }
 
 
-def create_data_loaders(train_individuals, val_individuals, feature_extractor, batch_size=32):
+def create_data_loaders(train_individuals, val_individuals, feature_extractor, batch_size=32, include_demographics=False):
     all_train_features = []
     for i in train_individuals:
-        features, _ = feature_extractor.extract_features_for_individual(i.sessions)
+        if include_demographics and i.demographics is not None:
+            features, _ = feature_extractor.extract_features_for_individual_with_demographics(
+                i.sessions, i.demographics
+            )
+        else:
+            features, _ = feature_extractor.extract_features_for_individual(i.sessions)
         all_train_features.append(features)
     
     all_train_features = np.vstack(all_train_features)
@@ -79,8 +94,8 @@ def create_data_loaders(train_individuals, val_individuals, feature_extractor, b
     normalizer = FeatureNormalizer()
     normalizer.fit(all_train_features)
     
-    train_dataset = MentalHealthDataset(train_individuals, feature_extractor, normalizer, max_sessions=40)
-    val_dataset = MentalHealthDataset(val_individuals, feature_extractor, normalizer, max_sessions=40)
+    train_dataset = MentalHealthDataset(train_individuals, feature_extractor, normalizer, max_sessions=40, include_demographics=include_demographics)
+    val_dataset = MentalHealthDataset(val_individuals, feature_extractor, normalizer, max_sessions=40, include_demographics=include_demographics)
     
     train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, collate_fn=collate, num_workers=0)
     val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False, collate_fn=collate, num_workers=0)

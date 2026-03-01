@@ -2,6 +2,7 @@ import numpy as np
 from typing import List, Dict, Tuple
 from .schemas import Session, Utterance, EMOTION_NAMES, POSITIVE_EMOTIONS, NEGATIVE_EMOTIONS, EmotionProbabilities
 from datetime import datetime
+from .demographics import DEMOGRAPHIC_FEATURE_DIM
 
 
 class FeatureExtractor:
@@ -138,6 +139,18 @@ class FeatureExtractor:
                 time_deltas.append(delta_days)
         
         return np.array(features, dtype=np.float32), np.array(time_deltas, dtype=np.float32)
+    
+    def extract_features_for_individual_with_demographics(self, sessions, demographics):
+        base_features, time_deltas = self.extract_features_for_individual(sessions)
+        demo_vector = demographics.to_feature_vector()  # Shape: (12,)
+        num_sessions = base_features.shape[0]
+        demo_tiled = np.tile(demo_vector, (num_sessions, 1))  # Shape: (num_sessions, 12)
+        combined = np.concatenate([base_features, demo_tiled], axis=1)
+        return combined.astype(np.float32), time_deltas
+    
+    @property
+    def demographic_feature_dim(self):
+        return self.feature_dim + DEMOGRAPHIC_FEATURE_DIM
     
 class FeatureNormalizer:
     def __init__(self):

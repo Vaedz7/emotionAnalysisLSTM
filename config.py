@@ -19,7 +19,7 @@ class TrainingConfig:
     learning_rate: float = 1e-4
     weight_decay: float = 0.01
     batch_size: int = 32
-    num_epochs: int = 1000
+    num_epochs: int = 10
     gradient_clip_norm: float = 1.0
     early_stopping_patience: int = 7
     checkpoint_dir: str = 'checkpoints'

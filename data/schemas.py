@@ -185,6 +185,8 @@ class SyntheticIndividual:
     anxiety_trajectory: np.ndarray = None
     anhedonia_trajectory: np.ndarray = None
     blunting_trajectory: np.ndarray = None
+
+    demographics: object = None
     
     @property
     def num_sessions(self) -> int:

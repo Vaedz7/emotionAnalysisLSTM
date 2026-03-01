@@ -2,3 +2,8 @@ __pycache__/
 models/__pycache__/
 data/__pycache__/
 training/__pycache__/
+*.md
+.gitignore
+evaluation_results/
+evaluate_model.py
+checkpoints/

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from dataclasses import dataclass
 from enum import Enum
 from .schemas import TrajectoryType, EmotionProbabilities, Utterance, Session, GroundTruthLabels, SyntheticIndividual, EMOTION_NAMES
-
+from .demographics import Demographics, sample_demographic, get_emotion_modifiers, get_severity_adjustment
 
 @dataclass
 class TrajectoryParams:
@@ -138,7 +138,7 @@ class EmotionGenerator:
         cm = cm / cm.sum(axis=1, keepdims=True)    
         return cm
     
-    def generate(self, expected_emotion, depression, anxiety, anhedonia, blunting):
+    def generate(self, expected_emotion, depression, anxiety, anhedonia, blunting, demographics=None):
         probs = np.zeros(len(self.emotion_names))
         expected_id = self.emotion_names.index(expected_emotion)
         base_accuracy = 0.75 + self.rng.uniform(-0.1, 0.1)
@@ -192,6 +192,11 @@ class EmotionGenerator:
                     probs[i] -= shift
                     probs[neutral_id] += shift
         
+        if demographics is not None:
+            probs = probs * demographics
+            probs = np.maximum(probs, 0.001)  # Prevent zeros
+            probs = probs / probs.sum()         # Renormalize
+
         # Add confusion (from SER model inaccuracies)
         confused_probs = np.zeros_like(probs)
         for i in range(len(probs)):
@@ -213,10 +218,11 @@ class SyntheticDataGenerator:
         TrajectoryType.IMPROVING: 0.20,
     }
     
-    def __init__(self, seed=None):
+    def __init__(self, seed=None, include_demographics=False):
         self.rng = np.random.RandomState(seed)
         self.trajectory_gen = TrajectoryGenerator(seed)
         self.emotion_gen = EmotionGenerator(seed)
+        self.include_demographics = include_demographics
     
     def generate_dataset(self, num_individuals, min_sessions=8, max_sessions=30, utterances_per_session=12):
         individuals = []   
@@ -239,6 +245,12 @@ class SyntheticDataGenerator:
         trajectory_type = self._sample_trajectory_type()
         num_sessions = self.rng.randint(min_sessions, max_sessions + 1)
 
+        demographics = None
+        demographic_modifiers = None
+        if self.include_demographics:
+            demographics = sample_demographic(self.rng)
+            demographic_modifiers = get_emotion_modifiers(demographics)
+
         depression_traj = self.trajectory_gen.generate(num_sessions, trajectory_type)
         
         if self.rng.random() < 0.5:
@@ -255,17 +267,28 @@ class SyntheticDataGenerator:
         
         blunting_traj = 0.4 * depression_traj + 0.4 * anhedonia_traj + 0.2 * self.rng.uniform(0, 0.3, num_sessions)
         blunting_traj = np.clip(blunting_traj, 0, 1)
+
+        if self.include_demographics and demographics is not None:
+            dep_adj = get_severity_adjustment('depression', demographics)
+            anx_adj = get_severity_adjustment('anxiety', demographics)
+            anh_adj = get_severity_adjustment('anhedonia', demographics)
+            blu_adj = get_severity_adjustment('emotional_blunting', demographics)
+            
+            depression_traj = np.clip(depression_traj + dep_adj, 0, 1)
+            anxiety_traj = np.clip(anxiety_traj + anx_adj, 0, 1)
+            anhedonia_traj = np.clip(anhedonia_traj + anh_adj, 0, 1)
+            blunting_traj = np.clip(blunting_traj + blu_adj, 0, 1)
         
         timestamps = self._generate_timestamps(num_sessions)
         
         sessions = []
         labels = []
         for id in range(num_sessions):
-            session, label = self._generate_session(user_id=user_id, session_id=id, timestamp=timestamps[id], depression=depression_traj[id], anxiety=anxiety_traj[id], anhedonia=anhedonia_traj[id], blunting=blunting_traj[id], num_utterances=utterances_per_session)
+            session, label = self._generate_session(user_id=user_id, session_id=id, timestamp=timestamps[id], depression=depression_traj[id], anxiety=anxiety_traj[id], anhedonia=anhedonia_traj[id], blunting=blunting_traj[id], num_utterances=utterances_per_session, demographic_modifiers=demographic_modifiers)
             sessions.append(session)
             labels.append(label)
         
-        return SyntheticIndividual(user_id=user_id, trajectory_type=trajectory_type, sessions=sessions, labels=labels, depression_trajectory=depression_traj, anxiety_trajectory=anxiety_traj, anhedonia_trajectory=anhedonia_traj, blunting_trajectory=blunting_traj)
+        return SyntheticIndividual(user_id=user_id, trajectory_type=trajectory_type, sessions=sessions, labels=labels, depression_trajectory=depression_traj, anxiety_trajectory=anxiety_traj, anhedonia_trajectory=anhedonia_traj, blunting_trajectory=blunting_traj, demographics=demographics)
     
     def _generate_timestamps(self, num_sessions):
         start = datetime(2025, 1, 1)
@@ -279,12 +302,12 @@ class SyntheticDataGenerator:
             timestamps.append(next_time)
         return timestamps
     
-    def _generate_session(self, user_id, session_id, timestamp, depression, anxiety, anhedonia, blunting, num_utterances):
+    def _generate_session(self, user_id, session_id, timestamp, depression, anxiety, anhedonia, blunting, num_utterances, demographic_modifiers=None):
         prompt_emotions = self._select_prompt_emotions(num_utterances)
         
         utterances = []
         for utt_id, expected in enumerate(prompt_emotions):
-            emotion_probs = self.emotion_gen.generate(expected_emotion=expected, depression=depression, anxiety=anxiety, anhedonia=anhedonia, blunting=blunting)
+            emotion_probs = self.emotion_gen.generate(expected_emotion=expected, depression=depression, anxiety=anxiety, anhedonia=anhedonia, blunting=blunting, demographics=demographic_modifiers)
             utterance = Utterance(utterance_id=utt_id, expected_emotion=expected, emotion_probabilities=emotion_probs, duration_seconds=self.rng.uniform(2.0, 5.0))
             utterances.append(utterance)
         
@@ -307,8 +330,8 @@ class SyntheticDataGenerator:
         return prompts
 
 
-def generate_dataset(num_individuals, train_ratio=0.7, val_ratio=0.15, seed=None):
-    generator = SyntheticDataGenerator(seed=seed)
+def generate_dataset(num_individuals, train_ratio=0.7, val_ratio=0.15, seed=None, include_demographics=False):
+    generator = SyntheticDataGenerator(seed=seed, include_demographics=include_demographics)
     rng = np.random.RandomState(seed)
     all_individuals = generator.generate_dataset(num_individuals)
     rng.shuffle(all_individuals)

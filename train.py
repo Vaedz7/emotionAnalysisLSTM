@@ -10,6 +10,7 @@ from training.dataset import create_data_loaders
 from training.trainer import Trainer
 from training.val_tests import PerturbationTests
 
+INCLUDE_DEMOGRAPHICS = True
 
 def main():
     np.random.seed(8233)
@@ -19,12 +20,7 @@ def main():
     print(f"Using device: {device}")
     
     print("1. Generating synthetic data...")
-    train_data, val_data, test_data = generate_dataset(
-        num_individuals=100000,
-        train_ratio=0.7,
-        val_ratio=0.15,
-        seed=8233
-    )
+    train_data, val_data, test_data = generate_dataset(num_individuals=100, train_ratio=0.7, val_ratio=0.15, seed=8233, include_demographics=INCLUDE_DEMOGRAPHICS)
     print(f"   Train: {len(train_data)} individuals")
     print(f"   Val: {len(val_data)} individuals")
     print(f"   Test: {len(test_data)} individuals")
@@ -38,15 +34,13 @@ def main():
     
     print("2. Setting up feature extraction...")
     feature_extractor = FeatureExtractor()
-    print(f"   Feature dimension: {feature_extractor.feature_dim}")
+    feature_dim = feature_extractor.feature_dim if not INCLUDE_DEMOGRAPHICS else feature_extractor.demographic_feature_dim
+    print(f"   Feature dimension: {feature_dim}")
 
     print("3. Creating data loaders...")
-    model_config = ModelConfig(feature_dim=feature_extractor.feature_dim)
+    model_config = ModelConfig(feature_dim=feature_dim)
     training_config = TrainingConfig()
-    train_loader, val_loader, normalizer = create_data_loaders(
-        train_data, val_data, feature_extractor, 
-        batch_size=training_config.batch_size
-    )
+    train_loader, val_loader, normalizer = create_data_loaders(train_data, val_data, feature_extractor, batch_size=training_config.batch_size, include_demographics=INCLUDE_DEMOGRAPHICS)
     print(f"   Train batches: {len(train_loader)}")
     print(f"   Val batches: {len(val_loader)}")
     
@@ -59,7 +53,7 @@ def main():
     history = trainer.train(train_loader, val_loader, logging=True)
     
     print("6. Evaluating test set...")
-    test_loader, _, _ = create_data_loaders(test_data, test_data, feature_extractor, batch_size=training_config.batch_size)
+    test_loader, _, _ = create_data_loaders(test_data, test_data, feature_extractor, batch_size=training_config.batch_size, include_demographics=INCLUDE_DEMOGRAPHICS)
     
     trainer.load_checkpoint('model.pt')
     test_loss, test_metrics = trainer.validate(test_loader)
@@ -75,7 +69,7 @@ def main():
           f"MAE={test_metrics['average']['mae']:.3f}")
     
     print("7. Running validation tests...")
-    tests = PerturbationTests(model, feature_extractor, normalizer, device=device)
+    tests = PerturbationTests(model, feature_extractor, normalizer, device=device, include_demographics=INCLUDE_DEMOGRAPHICS)
     tests.run_all_tests(test_data)
 
     print("8. Model performance assessment")

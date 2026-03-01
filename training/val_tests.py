@@ -6,11 +6,12 @@ from data.features import FeatureExtractor
 
 
 class PerturbationTests:
-    def __init__(self, model, feature_extractor, normalizer, device='cpu'):
+    def __init__(self, model, feature_extractor, normalizer, device='cpu', include_demographics=False):
         self.model = model
         self.extractor = feature_extractor
         self.normalizer = normalizer
         self.device = device
+        self.include_demographics = include_demographics
     
     def _predict(self, individuals):
         self.model.eval()
@@ -19,7 +20,10 @@ class PerturbationTests:
         
         with torch.no_grad():
             for i in individuals:
-                features, _ = self.extractor.extract_features_for_individual(i.sessions)
+                if self.include_demographics and i.demographics is not None:
+                    features, _ = self.extractor.extract_features_for_individual_with_demographics(i.sessions, i.demographics)
+                else:
+                    features, _ = self.extractor.extract_features_for_individual(i.sessions)
                 features = self.normalizer.transform(features)
                 
                 features_t = torch.tensor(features, dtype=torch.float32).unsqueeze(0)
@@ -100,14 +104,16 @@ class PerturbationTests:
         self.model.eval()
         with torch.no_grad():
             for ind in long_history[:50]:
-                features_short, _ = self.extractor.extract_features_for_individual(
-                    ind.sessions[:5]
-                )
+                if self.include_demographics and ind.demographics is not None:
+                    features_short, _ = self.extractor.extract_features_for_individual_with_demographics(ind.sessions[:5], ind.demographics)
+                else:
+                    features_short, _ = self.extractor.extract_features_for_individual(ind.sessions[:5])
                 features_short = self.normalizer.transform(features_short)
                 
-                features_long, _ = self.extractor.extract_features_for_individual(
-                    ind.sessions
-                )
+                if self.include_demographics and ind.demographics is not None:
+                    features_long, _ = self.extractor.extract_features_for_individual_with_demographics(ind.sessions, ind.demographics)
+                else:
+                    features_long, _ = self.extractor.extract_features_for_individual(ind.sessions)
                 features_long = self.normalizer.transform(features_long)
             
                 f_short = torch.tensor(features_short, dtype=torch.float32).unsqueeze(0)
